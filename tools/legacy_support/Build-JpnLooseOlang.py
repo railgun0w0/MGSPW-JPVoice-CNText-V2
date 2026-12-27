@@ -42,20 +42,8 @@ JAPANESE_KEY = 0x00000DB0
 LANGUAGE_ORDER = (0x00000D0E, 0x00000D32, 0x00000D45, 0x00000D94, 0x00000DB0, 0x00000ED0)
 MASK32 = 0xFFFFFFFF
 
-# These strings exist only in the newer Japanese-region containers, so the
-# older MLG Chinese patch has no semantic source row for them.  Keep this list
-# deliberately small and reference-indexed; every other replacement is derived
-# from the authoritative files.
-MANUAL_OVERRIDES = {
-    ("00c79b17.olang", 4): "救援",
-    ("00c79b17.olang", 10): "美军导弹基地",
-    ("00c79b17.olang", 16): "尼加拉瓜湖东南部",
-    ("00c79b17.olang", 22): "NORAD",
-    ("00c79b17.olang", 28): "夏延山空军基地",
-    ("00c79b17.olang", 34): "\n任务完成",
-    ("00225520.olang", 238): "要审问对方，按 <I=CQC>\n擒住对方，然后按 <I=v906_135_gam_inst_2_*0>。",
-    ("007e2f18.olang", 6274): "请稍候。",
-}
+# 218 obtains every translation from the external manifest.
+MANUAL_OVERRIDES = {}
 KANA_PATTERN = re.compile(r"[\u3040-\u30ff\uff66-\uff9f]")
 
 

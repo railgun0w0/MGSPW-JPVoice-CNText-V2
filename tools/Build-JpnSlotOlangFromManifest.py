@@ -16,8 +16,8 @@ from pathlib import Path
 
 V2_ROOT = Path(__file__).resolve().parents[1]
 LEGACY_TOOLS = V2_ROOT / "tools" / "legacy_support"
-DEFAULT_DAT = Path(r"D:\GAME\test\JPN\MGS_PW\mgspw\JPN\disc0_rel\002aba34.DAT")
-DEFAULT_KEY = Path(r"D:\GAME\test\JPN\MGS_PW\mgspw\JPN\disc0_rel\002aba34.KEY")
+DEFAULT_DAT = V2_ROOT / "build/inputs_218/mgspw/JPN/disc0_rel/002aba34.DAT"
+DEFAULT_KEY = V2_ROOT / "build/inputs_218/mgspw/JPN/disc0_rel/002aba34.KEY"
 DEFAULT_MANIFEST = V2_ROOT / "build" / "translation" / "compiled_translation_manifest.csv"
 DEFAULT_OUTPUT_ROOT = V2_ROOT / "build" / "test_slot_olang_manifest" / "mgspw" / "JPN" / "disc0_rel"
 
@@ -224,14 +224,13 @@ def build(args) -> dict:
             )
 
         rebuilt_page = SLOT.rebuild_cnf(cnf, replacements)
-        zopfli = shutil.which("zopfli")
         encrypted, compressed_size, method = FULL.encode_page_best(
             rebuilt_page,
             page_header,
             entries[page].capacity,
             salts,
             seed,
-            Path(zopfli) if zopfli else None,
+            args.zopfli,
         )
         encoded_pages[page] = encrypted
         source_pages[page] = (decoded, page_header, cnf, set(replacements))
@@ -322,6 +321,7 @@ def main() -> int:
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     parser.add_argument("--file-id", action="append", default=[])
     parser.add_argument("--output-root", type=Path, default=DEFAULT_OUTPUT_ROOT)
+    parser.add_argument("--zopfli", type=Path, default=Path(shutil.which("zopfli")) if shutil.which("zopfli") else None)
     parser.add_argument(
         "--report",
         type=Path,

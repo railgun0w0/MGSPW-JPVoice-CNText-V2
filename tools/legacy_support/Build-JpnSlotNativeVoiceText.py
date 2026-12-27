@@ -31,6 +31,8 @@ GTT_ALIGNMENT = 16
 OHD_HEADER_SIZE = 16
 OHD_RECORD_SIZE = 128
 OHD_TEXT_OFFSET = 60
+OHD_TEXT_CAPACITY = 64
+OHD_TEXT_END = OHD_TEXT_OFFSET + OHD_TEXT_CAPACITY
 KANA_RE = re.compile(r"[\u3040-\u30ff\u31f0-\u31ff]")
 HAN_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 
@@ -284,7 +286,9 @@ def merge_ohd(target: bytes, chinese: bytes, label: str) -> tuple[bytes, dict]:
     output = bytearray(target_header)
     changed = 0
     for index, (target_record, cn_record) in enumerate(zip(target_records, cn_records)):
-        text_field = cn_record[OHD_TEXT_OFFSET:]
+        text_field = cn_record[OHD_TEXT_OFFSET:OHD_TEXT_END]
+        if b"\0" not in text_field:
+            raise NativeVoiceTextError(f"{label}: CN OHD record {index} lacks NUL within 64 bytes")
         raw_text = text_field.split(b"\0", 1)[0]
         try:
             text = raw_text.decode("utf-8")
@@ -293,16 +297,21 @@ def merge_ohd(target: bytes, chinese: bytes, label: str) -> tuple[bytes, dict]:
         if KANA_RE.search(text):
             raise NativeVoiceTextError(f"{label}: CN OHD record {index} still has kana")
         rebuilt = bytearray(target_record)
-        rebuilt[OHD_TEXT_OFFSET:] = text_field
+        rebuilt[OHD_TEXT_OFFSET:OHD_TEXT_END] = text_field
         changed += rebuilt != target_record
         output.extend(rebuilt)
     verified_header, verified_records = parse_ohd(bytes(output), label + ":rebuilt")
     if verified_header != target_header or len(verified_records) != len(target_records):
         raise NativeVoiceTextError(f"{label}: OHD round-trip verification failed")
+    for index, (before, after) in enumerate(zip(target_records, verified_records)):
+        if before[:OHD_TEXT_OFFSET] != after[:OHD_TEXT_OFFSET] or before[OHD_TEXT_END:] != after[OHD_TEXT_END:]:
+            raise NativeVoiceTextError(f"{label}: OHD non-text data changed at {index}")
     return bytes(output), {
         "record_count": len(target_records),
         "changed_record_count": changed,
         "jpn_metadata_preserved": True,
+        "trailing_4_bytes_preserved": True,
+        "text_capacity": OHD_TEXT_CAPACITY,
         "remaining_kana_count": 0,
         "utf8_verified": True,
         "output_sha256": sha256(bytes(output)),

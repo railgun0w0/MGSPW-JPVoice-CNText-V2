@@ -2,9 +2,9 @@
 """Rebuild the JPN OHD subtitle payload in its original SLOT allocation.
 
 This is a temporary readiness build.  OHD records are fixed 128-byte records;
-only the UTF-8/NUL text field is replaced.  All occurrences are required to
-share one canonical JPN payload, and every changed page is decoded again after
-writing.
+only the 64-byte UTF-8/NUL text field is replaced. All occurrences must share
+the canonical text sequence; original non-text bytes, including each occurrence's
+trailing four bytes, are preserved. Every changed page is decoded after writing.
 """
 
 from __future__ import annotations
@@ -17,13 +17,18 @@ import shutil
 import sys
 from collections import defaultdict
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from core.translation_objects import TranslationTable
 
 
 OHD_KIND = 0x1E
 OHD_HEADER_SIZE = 16
 OHD_RECORD_SIZE = 128
 OHD_TEXT_OFFSET = 60
-OHD_TEXT_CAPACITY = OHD_RECORD_SIZE - OHD_TEXT_OFFSET
+# +0x3C..+0x7B is char text[64]; +0x7C..+0x7F is original
+# non-text data (lookup keys in 78 records), not string padding.
+OHD_TEXT_CAPACITY = 64
+OHD_TEXT_END = OHD_TEXT_OFFSET + OHD_TEXT_CAPACITY
 
 
 class BuildError(RuntimeError):
@@ -40,8 +45,9 @@ def load_module(path: Path, name: str):
     return module
 
 
-def read_translation(path: Path) -> dict[str, str]:
-    rows = list(csv.DictReader(path.open("r", encoding="utf-8-sig", newline="")))
+def read_translation(path: Path) -> TranslationTable:
+    with path.open("r", encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.DictReader(handle))
     result: dict[str, str] = {}
     for row in rows:
         source = row.get("jpn_text", "")
@@ -50,12 +56,13 @@ def read_translation(path: Path) -> dict[str, str]:
             raise BuildError(f"{path}: empty jpn_text")
         if not target:
             raise BuildError(f"{path}: empty cn_text for {source!r}")
-        if source in result and result[source] != target:
-            raise BuildError(f"{path}: conflicting duplicate JPN text")
-        result[source] = target
+        identity = row.get('object_id') or source
+        if identity in result:
+            raise BuildError(f"{path}: duplicate translation identity {identity}")
+        result[identity] = target
     if not result:
         raise BuildError(f"{path}: no translation rows")
-    return result
+    return TranslationTable('OHD', path.stem.upper(), rows)
 
 
 def parse_ohd(voice, data: bytes, label: str) -> tuple[bytes, list[bytes]]:
@@ -63,7 +70,9 @@ def parse_ohd(voice, data: bytes, label: str) -> tuple[bytes, list[bytes]]:
 
 
 def text_from_record(record: bytes, voice, label: str) -> str:
-    field = record[voice.OHD_TEXT_OFFSET :]
+    field = record[OHD_TEXT_OFFSET : OHD_TEXT_END]
+    if b"\0" not in field:
+        raise BuildError(f"{label}: OHD text is not NUL-terminated within 64 bytes")
     raw = field.split(b"\0", 1)[0]
     try:
         return raw.decode("utf-8")
@@ -79,19 +88,28 @@ def rebuild_payload(voice, source: bytes, translations: dict[str, str], file_id:
     details: list[dict] = []
     for index, record in enumerate(records):
         source_text = text_from_record(record, voice, f"{file_id} record {index}")
-        if source_text not in translations:
-            raise BuildError(f"{file_id} record {index}: missing exact JPN translation")
-        target_text = translations[source_text]
+        if isinstance(translations, TranslationTable):
+            target_text = translations.text(source_text, record_index=index)
+        else:
+            # Compatibility for existing byte-boundary fixtures and legacy callers.
+            if source_text not in translations:
+                raise BuildError(f"{file_id} record {index}: missing exact JPN translation")
+            target_text = translations[source_text]
+        if "\0" in target_text:
+            raise BuildError(f"{file_id} record {index}: embedded NUL in translation")
         encoded = target_text.encode("utf-8") + b"\0"
         if len(encoded) > OHD_TEXT_CAPACITY:
             raise BuildError(
                 f"HARD_OVERFLOW {file_id} record {index}: required={len(encoded)} "
                 f"capacity={OHD_TEXT_CAPACITY} over={len(encoded)-OHD_TEXT_CAPACITY}"
             )
-        rebuilt_record = record[:OHD_TEXT_OFFSET] + encoded + bytes(
-            OHD_TEXT_CAPACITY - len(encoded)
+        rebuilt_record = (
+            record[:OHD_TEXT_OFFSET] + encoded
+            + bytes(OHD_TEXT_CAPACITY - len(encoded)) + record[OHD_TEXT_END:]
         )
-        if rebuilt_record[:OHD_TEXT_OFFSET] != record[:OHD_TEXT_OFFSET]:
+        if (len(rebuilt_record) != OHD_RECORD_SIZE
+                or rebuilt_record[:OHD_TEXT_OFFSET] != record[:OHD_TEXT_OFFSET]
+                or rebuilt_record[OHD_TEXT_END:] != record[OHD_TEXT_END:]):
             raise BuildError(f"{file_id} record {index}: metadata changed during rebuild")
         rebuilt.extend(rebuilt_record)
         details.append(
@@ -102,6 +120,7 @@ def rebuild_payload(voice, source: bytes, translations: dict[str, str], file_id:
                 "record_size": OHD_RECORD_SIZE,
                 "text_offset": OHD_TEXT_OFFSET,
                 "text_capacity": OHD_TEXT_CAPACITY,
+                "trailing_data_hex": record[OHD_TEXT_END:].hex().upper(),
                 "jpn_text": source_text,
                 "cn_text": target_text,
                 "required": len(encoded),
@@ -115,7 +134,8 @@ def rebuild_payload(voice, source: bytes, translations: dict[str, str], file_id:
     if verified_header != header or len(verified_records) != len(records):
         raise BuildError(f"{file_id}: OHD header/record count round-trip mismatch")
     for detail, before, after in zip(details, records, verified_records):
-        if before[:OHD_TEXT_OFFSET] != after[:OHD_TEXT_OFFSET]:
+        if (before[:OHD_TEXT_OFFSET] != after[:OHD_TEXT_OFFSET]
+                or before[OHD_TEXT_END:] != after[OHD_TEXT_END:]):
             raise BuildError(f"{file_id} record {detail['record_index']}: metadata round-trip mismatch")
         if text_from_record(after, voice, f"{file_id} verify {detail['record_index']}") != detail["cn_text"]:
             raise BuildError(f"{file_id} record {detail['record_index']}: text round-trip mismatch")
@@ -128,12 +148,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--jpn-dat",
         type=Path,
-        default=Path(r"D:\GAME\test\JPN\MGS_PW\mgspw\JPN\disc0_rel\002aba34.DAT"),
+        default=root / "build/inputs_218/mgspw/JPN/disc0_rel/002aba34.DAT",
     )
     parser.add_argument(
         "--jpn-key",
         type=Path,
-        default=Path(r"D:\GAME\test\JPN\MGS_PW\mgspw\JPN\disc0_rel\002aba34.KEY"),
+        default=root / "build/inputs_218/mgspw/JPN/disc0_rel/002aba34.KEY",
     )
     parser.add_argument(
         "--translation",
@@ -144,6 +164,10 @@ def parse_args() -> argparse.Namespace:
         "--output-dir",
         type=Path,
         default=root / "build" / "readiness" / "ohd" / "mgspw" / "JPN" / "disc0_rel",
+    )
+    parser.add_argument(
+        "--report", type=Path,
+        default=root / "build" / "readiness" / "ohd_structure_report.json",
     )
     parser.add_argument(
         "--legacy-tools",
@@ -161,8 +185,9 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     root = Path(__file__).resolve().parents[1]
-    if args.output_dir.resolve() == args.jpn_dat.resolve():
-        raise BuildError("refusing to overwrite clean JPN DAT")
+    if ((args.output_dir / "002aba34.DAT").resolve() == args.jpn_dat.resolve()
+            or (args.output_dir / "002aba34.KEY").resolve() == args.jpn_key.resolve()):
+        raise BuildError("refusing to overwrite clean JPN DAT/KEY")
     sys.path.insert(0, str(root))
     slot = load_module(args.legacy_tools / "Build-JpnSlot.py", "v2_ohd_slot")
     full = load_module(args.legacy_tools / "Build-JpnSlotFullOlang.py", "v2_ohd_encoder")
@@ -235,6 +260,10 @@ def main() -> int:
                     before[ : OHD_TEXT_OFFSET] == after[ : OHD_TEXT_OFFSET]
                     for before, after in zip(item_records, parse_ohd(voice, rebuilt_payload, "occurrence verify")[1])
                 ),
+                "trailing_4_bytes_preserved": all(
+                    before[OHD_TEXT_END:] == after[OHD_TEXT_END:]
+                    for before, after in zip(item_records, parse_ohd(voice, rebuilt_payload, "tail verify")[1])
+                ),
             }
         )
     encoded_pages: list[dict] = []
@@ -293,7 +322,7 @@ def main() -> int:
         if decoded != job["merged"]:
             raise BuildError(f"page {job['page']}: written SLOT round-trip mismatch")
 
-    report_path = root / "build" / "readiness" / "ohd_structure_report.json"
+    report_path = args.report
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report = {
         "status": "PASS",
@@ -315,6 +344,8 @@ def main() -> int:
         "dat_size_identical": output_dat.stat().st_size == args.jpn_dat.stat().st_size,
         "key_byte_identical": output_key.read_bytes() == args.jpn_key.read_bytes(),
         "metadata_preserved": True,
+        "text_capacity": OHD_TEXT_CAPACITY,
+        "trailing_4_bytes_preserved": True,
         "occurrences": occurrence_details,
         "record_details": record_details,
         "pages": [

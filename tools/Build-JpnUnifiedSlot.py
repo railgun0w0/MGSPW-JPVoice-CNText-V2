@@ -57,12 +57,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--jpn-dat",
         type=Path,
-        default=Path(r"D:\GAME\test\JPN\MGS_PW\mgspw\JPN\disc0_rel\002aba34.DAT"),
+        default=root / "build/inputs_218/mgspw/JPN/disc0_rel/002aba34.DAT",
     )
     parser.add_argument(
         "--jpn-key",
         type=Path,
-        default=Path(r"D:\GAME\test\JPN\MGS_PW\mgspw\JPN\disc0_rel\002aba34.KEY"),
+        default=root / "build/inputs_218/mgspw/JPN/disc0_rel/002aba34.KEY",
     )
     parser.add_argument(
         "--slot-olang-dat",

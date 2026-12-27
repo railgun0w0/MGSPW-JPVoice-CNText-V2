@@ -30,6 +30,7 @@ from core.briefing_nbe import (  # noqa: E402
     parse_all_nbe_blocks,
 )
 from core.pc_crypto import filename_seed, outer_transform  # noqa: E402
+from core.psp_controls import non_ruby_controls  # noqa: E402
 
 
 EXPECTED_SOURCE_BYTES = 4_142_432
@@ -107,6 +108,7 @@ def sha256(data: bytes) -> str:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--psp-text", action="store_true", help="Allow PSP's independent ruby annotations.")
     parser.add_argument("--dat", type=Path, required=True, help="clean JPN 0076531d.DAT")
     parser.add_argument(
         "--production-dir",
@@ -177,7 +179,9 @@ def inventory(pattern: re.Pattern[str], text: str) -> list[tuple[str, int]]:
     return sorted(Counter(pattern.findall(text)).items())
 
 
-def control_matches(jpn: str, cn: str) -> bool:
+def control_matches(jpn: str, cn: str, *, psp: bool = False) -> bool:
+    if psp:
+        return non_ruby_controls(jpn) == non_ruby_controls(cn)
     return (
         angle_signature(jpn) == angle_signature(cn)
         and inventory(DOLLAR_RE, jpn) == inventory(DOLLAR_RE, cn)
@@ -200,7 +204,7 @@ def load_master(path: Path) -> dict[tuple[str, int], dict]:
     return result
 
 
-def load_production(directory: Path, master: dict[tuple[str, int], dict]) -> dict[int, TargetBlock]:
+def load_production(directory: Path, master: dict[tuple[str, int], dict], *, psp: bool = False) -> dict[int, TargetBlock]:
     files = sorted(directory.glob("*.csv"))
     expect(len(files) == EXPECTED_TARGET_FILES, f"production files {len(files)} != {EXPECTED_TARGET_FILES}")
     blocks: dict[int, TargetBlock] = {}
@@ -254,7 +258,7 @@ def load_production(directory: Path, master: dict[tuple[str, int], dict]) -> dic
             expect(row["translation_status"] == "APPROVED", f"{label}: translation_status is not APPROVED")
             expect(row["build_status"] == "READY", f"{label}: build_status is not READY")
             expect(row["control_structure_status"] == "MATCH", f"{label}: recorded control status is not MATCH")
-            expect(control_matches(row["jpn_text"], row["cn_text"]), f"{label}: independently checked control mismatch")
+            expect(control_matches(row["jpn_text"], row["cn_text"], psp=psp), f"{label}: independently checked control mismatch")
             meta = (stream, block_rel, block_file, text_base, capacity)
             expect(block_meta is None or block_meta == meta, f"{file_id}: inconsistent block metadata")
             block_meta = meta
@@ -534,7 +538,7 @@ def main() -> int:
     expect(source_hash == EXPECTED_SOURCE_SHA256, f"source DAT is not the frozen clean JPN base: {source_hash}")
 
     master = load_master(args.master)
-    targets = load_production(args.production_dir, master)
+    targets = load_production(args.production_dir, master, psp=args.psp_text)
     seed = filename_seed(source_path.name)
     source_census = census(source, seed)
     source_global = validate_global(source_census, "source")

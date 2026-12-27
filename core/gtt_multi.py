@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Read-only parser for MGSPW multi-segment GTT/YPK data.
+"""Parser and fixed-layout repacker for MGSPW multi-segment GTT/YPK data.
 
 The segment count and boundary table in each record header are authoritative.
 NUL bytes terminate text inside an already identified segment; they are never
 used to discover how many timed texts a record contains.
 
-This module intentionally contains no builder or mutation API.
+``repack_gtt_multi`` rebuilds a parsed record without changing its physical
+layout. Production builders must verify original-text no-op equality first
+because the repacker zero-fills unused text capacity.
 """
 
 from __future__ import annotations

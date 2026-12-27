@@ -18,10 +18,25 @@ import shutil
 import sys
 from collections import defaultdict
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from core.translation_objects import TranslationTable
+from core.psp_controls import non_ruby_controls
 
 
 class BuildError(RuntimeError):
     pass
+
+
+def verify_jpn_record_noop(payload: bytes, record, label: str) -> None:
+    from core.gtt_multi import repack_gtt_multi
+
+    original = payload[record.offset:record.offset + record.aligned_size]
+    repacked = repack_gtt_multi(record, record.texts).data
+    if repacked != original:
+        raise BuildError(
+            f"{label}: clean JPN text self-repack is not byte-identical; "
+            "unparsed payload/padding must be investigated before translating"
+        )
 
 
 ANGLE_PATTERN = re.compile(r"<[^<>]*>")
@@ -39,8 +54,9 @@ def load_module(path: Path, name: str):
     return module
 
 
-def read_translation(path: Path, expected_file_id: str) -> dict[str, str]:
-    rows = list(csv.DictReader(path.open("r", encoding="utf-8-sig", newline="")))
+def read_translation(path: Path, expected_file_id: str) -> TranslationTable:
+    with path.open("r", encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.DictReader(handle))
     result: dict[str, str] = {}
     for row in rows:
         file_id = row.get("file_id", "").upper()
@@ -48,17 +64,23 @@ def read_translation(path: Path, expected_file_id: str) -> dict[str, str]:
             raise BuildError(f"{path}: row file_id {file_id!r} != {expected_file_id}")
         source = row.get("jpn_text", "")
         target = row.get("cn_text", "")
-        if source in result and result[source] != target:
-            raise BuildError(f"{path}: conflicting duplicate JPN text")
+        identity = row.get('object_id') or source
+        if identity in result:
+            raise BuildError(f"{path}: duplicate translation identity {identity}")
         if not target:
             raise BuildError(f"{path}: empty cn_text for {source!r}")
-        result[source] = target
+        result[identity] = target
     if not result:
         raise BuildError(f"{path}: no translation rows")
-    return result
+    return TranslationTable('YPK_GTT', expected_file_id, rows)
 
 
-def validate_controls(source: str, target: str, label: str) -> None:
+def validate_controls(source: str, target: str, label: str, *, psp: bool = False) -> None:
+    if psp:
+        if non_ruby_controls(source) != non_ruby_controls(target):
+            raise BuildError(f"{label}: PSP control/markup mismatch")
+        return
+
     def angle_signature(text: str) -> list[str]:
         signature: list[str] = []
         for token in ANGLE_PATTERN.findall(text):
@@ -87,15 +109,16 @@ def validate_controls(source: str, target: str, label: str) -> None:
 def parse_args() -> argparse.Namespace:
     root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--psp-text", action="store_true", help="Allow PSP's independent ruby annotations.")
     parser.add_argument(
         "--jpn-dat",
         type=Path,
-        default=Path(r"D:\GAME\test\JPN\MGS_PW\mgspw\JPN\disc0_rel\002aba34.DAT"),
+        default=root / "build/inputs_218/mgspw/JPN/disc0_rel/002aba34.DAT",
     )
     parser.add_argument(
         "--jpn-key",
         type=Path,
-        default=Path(r"D:\GAME\test\JPN\MGS_PW\mgspw\JPN\disc0_rel\002aba34.KEY"),
+        default=root / "build/inputs_218/mgspw/JPN/disc0_rel/002aba34.KEY",
     )
     parser.add_argument(
         "--translations-dir", type=Path, default=root / "translations" / "ypk_gtt"
@@ -104,6 +127,10 @@ def parse_args() -> argparse.Namespace:
         "--output-dir",
         type=Path,
         default=root / "build" / "readiness" / "ypk_gtt" / "mgspw" / "JPN" / "disc0_rel",
+    )
+    parser.add_argument(
+        "--report", type=Path,
+        default=root / "build" / "readiness" / "ypk_gtt_roundtrip_report.json",
     )
     parser.add_argument(
         "--legacy-tools",
@@ -199,18 +226,15 @@ def main() -> int:
         rebuilt = bytearray(canonical)
         file_normal = file_spill = 0
         for record in records:
+            verify_jpn_record_noop(canonical, record, f"{file_hex} record {record.index}")
             cn_texts: list[str] = []
             for segment in record.timed_texts:
-                if segment.text not in translations[file_hex]:
-                    raise BuildError(
-                        f"{file_hex} record {record.index} segment {segment.index}: "
-                        f"missing exact jpn_text translation"
-                    )
-                cn_text = translations[file_hex][segment.text]
+                cn_text = translations[file_hex].text(segment.text, record_index=record.index, segment_index=segment.index)
                 validate_controls(
                     segment.text,
                     cn_text,
                     f"{file_hex} record {record.index} segment {segment.index}",
+                    psp=args.psp_text,
                 )
                 cn_texts.append(cn_text)
             required = sum(len(text.encode("utf-8")) + 1 for text in cn_texts)
@@ -253,7 +277,8 @@ def main() -> int:
         if len(round_trip) != len(records):
             raise BuildError(f"{file_hex}: record count changed on round-trip")
         for before, after in zip(records, round_trip):
-            expected = [translations[file_hex][segment.text] for segment in before.timed_texts]
+            expected = [translations[file_hex].text(segment.text, record_index=before.index, segment_index=segment.index)
+                        for segment in before.timed_texts]
             if before.offset != after.offset:
                 raise BuildError(f"{file_hex} record {before.index}: offset changed")
             if (
@@ -355,7 +380,7 @@ def main() -> int:
         ):
             raise BuildError(f"page {job['page']}: written SLOT round-trip mismatch")
 
-    report_path = root / "build" / "readiness" / "ypk_gtt_roundtrip_report.json"
+    report_path = args.report
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report = {
         "source_dat": str(args.jpn_dat.resolve()),
