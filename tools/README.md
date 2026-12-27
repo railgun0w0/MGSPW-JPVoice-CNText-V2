@@ -1,13 +1,16 @@
-# 218 构建工具
+# 构建工具
 
-从仓库根目录运行 [Build-Release218.py](Build-Release218.py)。首次导入、按版本构建和打包的完整命令见[重建指南](../docs/LATEST_PATCH_BUILD.md)。
+在项目根目录运行 `python tools/build.py`，详细参数见[构建指南](../docs/BUILD.md)。
 
-| 模块 | 负责内容 |
+| 入口或目录 | 职责 |
 |---|---|
-| [sources.py](release218/sources.py) | 读取私有存档，准备三版独立输入 |
-| [text.py](release218/text.py) | 调用文本构建器并合并主资源，按版本处理小字注释 |
-| [fonts.py](release218/fonts.py) | 提取字符需求，排布小字库字形 |
-| [raster.py](release218/raster.py) | 绘制字形、处理字距并写入字库 |
-| [package.py](release218/package.py) | 将 20 份资源和附带说明组装为完整 ZIP |
+| [build.py](build.py) | 选择版本并调度各阶段 |
+| [settings.py](settings.py) | 定位工程根目录并读取配置 |
+| [import_inputs.py](import_inputs.py) | 一次性迁移旧的私有输入目录 |
+| [translation](translation/) | 合并原文、正文、注释和布局，生成资源表 |
+| [resources](resources/) | 生成日文区的菜单、剧情、简报等资源 |
+| [fonts](fonts/) | 选择字符并绘制两套字库 |
+| [package](package/) | 写入 ZIP、安装说明、许可和校验清单 |
+| [legacy_support](legacy_support/) | 资源构建器仍在调用的原格式辅助模块 |
 
-[工程目录](../docs/PROJECT_LAYOUT.md) · [项目首页](../README.md)
+日常改稿只需维护本地 `translations/`，参见[译文维护](../docs/TRANSLATION.md)。

@@ -1,28 +1,21 @@
-# 合金装备 和平行者 · 简体中文汉化
+# 和平行者 · 日语语音与简体中文补丁
 
-Steam 大师合集版 · 日语语音 · 简体中文字幕
+适用于 Steam 版《METAL GEAR SOLID: PEACE WALKER – Master Collection Version》。当前版本为 **218**，在游戏启动器中选择 Japanese（日本語）。
 
-**当前版本 218**　2026-12-27
+| 构建参数 | 版本 | 正文与小字注释 |
+|---|---|---|
+| `sol` | Sol 转换注释版 | 精修正文，解释性注释译成中文，外来语尽量还原原词 |
+| `sol-jp` | Sol 日文原注释版 | 同一份 Sol 正文，保留日文注释 |
+| `psp` | PSP 文本精修版 | 保留 PSP 译文风格，修正明显错误并沿用原有注释 |
 
-三版沿用 217 的定稿，主字库和小字库全部使用 Noto Sans SC Bold 重绘。汉字、假名、字母、数字和标点使用同一字体。
+218 根据每版最终译文重绘主字库和小字库。汉字、假名、字母、数字和标点统一使用 Noto Sans SC Bold。
 
-| 版本 | 适合谁 |
-|---|---|
-| Sol 转换注释版 | 想直接看懂小字注释。日文解释译成中文，外来语尽量恢复原词 |
-| Sol 日文原注释版 | 想对照日文读音和写法。中文正文与转换注释版相同 |
-| PSP 文本精修版 | 习惯 PSP 原译的称呼和语气。只修明显错词、错字和必要换行 |
+## 从哪里开始
 
-## 使用补丁
+- 已有完整补丁包可查看[选版与安装](docs/polishing/RELEASE_218.md)。
+- 修改译文请从本地 `translations/sol/` 或 `translations/psp/` 开始，详见[译文维护](docs/TRANSLATION.md)。
+- 备齐本地私有输入后，在项目根目录运行 `python tools/build.py`。完整 ZIP 写入 `dist/218/`。详见[构建指南](docs/BUILD.md)。
 
-已有完整包的玩家只需选一版安装。每版包含 18 份文本资源和两份字库，无需先装 217。详见[三版区别、安装与还原](docs/polishing/RELEASE_218.md)。
+公开仓库提供源码、配置和文档。游戏资源、原文、正式译稿、字体文件和成品包保存在本地。仅下载 GitHub 源码无法生成补丁。
 
-**本仓库提供构建源码和文档。** 成品补丁、最终译文、游戏资源、字体文件和私有重建存档均未随仓库发布。
-
-## 项目进度
-
-三个完整 ZIP 均已从独立源码和私有输入重建，结果与 218 存档逐字节一致。218 整包尚待实机反馈。
-
-- [译文与构建进度](docs/polishing/CURRENT_DELIVERY.md) · [实机关注点](docs/CURRENT_ISSUES.md) · [版本沿革](docs/history/BEFORE_218.md)
-- [重建 218](docs/LATEST_PATCH_BUILD.md) · [工程目录](docs/PROJECT_LAYOUT.md) · [构建脚本](tools/Build-Release218.py)
-
-`work/` 中保留早期翻译模板。仅克隆仓库无法生成完整补丁，构建还需要私有输入。
+[工程结构](docs/ARCHITECTURE.md) · [构建与审校进度](docs/polishing/CURRENT_DELIVERY.md) · [实机关注点](docs/KNOWN_ISSUES.md) · [版本沿革](docs/CHANGELOG.md)

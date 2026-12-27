@@ -1,0 +1,17 @@
+# Private source material and local archives
+/inputs/
+/translations/
+/private/
+/archives/
+/build/
+/dist/
+*.zip
+*.7z
+*.log
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.vscode/
+.idea/
+.env

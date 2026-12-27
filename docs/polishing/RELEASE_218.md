@@ -1,6 +1,6 @@
 # 218 选版与安装
 
-[项目首页](../../README.md) · [构建指南](../LATEST_PATCH_BUILD.md) · [实机关注点](../CURRENT_ISSUES.md)
+[项目首页](../../README.md) · [构建指南](../BUILD.md) · [实机关注点](../KNOWN_ISSUES.md)
 
 ## 选择版本
 

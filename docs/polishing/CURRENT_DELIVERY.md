@@ -1,6 +1,6 @@
 # 218 版本进度
 
-2026-12-27 · [选版与安装](RELEASE_218.md) · [待实机确认的内容](../CURRENT_ISSUES.md)
+2026-12-27 · [选版与安装](RELEASE_218.md) · [待实机确认的内容](../KNOWN_ISSUES.md)
 
 ## 译文
 
@@ -16,7 +16,13 @@
 
 记录数含零号回退槽。重建保留原版容器布局和非汉字槽位，所有可见字形均重新绘制。
 
-使用 [218 的 26 个 Python 文件](https://github.com/railgun0w0/MGSPW-JPVoice-CNText-V2/tree/622e6b18571484adff0a012215c09009e7cf2663) 和私有存档在空目录重建，三份 ZIP 的 SHA-256 均与归档一致。源码已通过 [合并提交](https://github.com/railgun0w0/MGSPW-JPVoice-CNText-V2/commit/6a7c226c35ddef7123d952e1eac196e9a7c03ee2) 进入 `main`。
+## 工程迁移
+
+两版 Sol 共用 35,380 个正文对象。1,271 处小字注释由原文提供，转换版另存 1,096 处差异。PSP 独立维护 35,380 个正文对象。
+
+[新构建入口](../../tools/build.py)从独立译稿生成三版共 1,521 张编译表，与原 218 的输入逐文件一致。三版共 60 份资源和三份完整 ZIP 的 SHA-256 均与 218 存档相同。迁移沿用原版本号，未改写译文。
+
+[旧版源码](https://github.com/railgun0w0/MGSPW-JPVoice-CNText-V2/tree/622e6b18571484adff0a012215c09009e7cf2663)保留供历史查阅。日常编辑参见[译文维护](../TRANSLATION.md)。
 
 ## 实机状态
 

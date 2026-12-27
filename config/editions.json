@@ -1,0 +1,20 @@
+{
+  "sol-jp": {
+    "label": "Sol日文原注释版",
+    "body": "sol",
+    "ruby": "original",
+    "description": "Sol 两版共用精修后的中文正文。这一版保留原作的日文小字注释。"
+  },
+  "sol": {
+    "label": "Sol转换注释版",
+    "body": "sol",
+    "ruby": "localized",
+    "description": "Sol 两版共用精修后的中文正文。这一版的小字注释将日语解释译成中文，外来语尽量还原原词拼写。"
+  },
+  "psp": {
+    "label": "PSP文本精修版",
+    "body": "psp",
+    "ruby": "embedded",
+    "description": "保留 PSP 汉化的称呼、语气和原有的少量注释，沿用 217 的错词、错字和换行修正。"
+  }
+}
